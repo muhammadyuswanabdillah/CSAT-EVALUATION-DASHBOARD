@@ -1074,8 +1074,13 @@ export default function App() {
         {/* Brand */}
         <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] font-mono-num text-sm font-extrabold text-[var(--accent-fg)]">
-              CS
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-white shadow-sm">
+              <img
+                src="/assets/aistudio/Glossy_CSAT_Evaluation_Dashboard_Badge_4b490441.png"
+                alt="Logo CSAT L1 DMS"
+                referrerPolicy="no-referrer"
+                className="h-full w-full scale-[1.03] object-cover"
+              />
             </div>
             <div>
               <div className="text-sm font-extrabold leading-tight tracking-tight text-[var(--text)]">
