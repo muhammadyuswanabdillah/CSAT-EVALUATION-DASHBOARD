@@ -40,6 +40,7 @@ import { RatingDistribution } from './RatingDistribution';
 interface PreviewQueueModalProps {
   row: TicketRow | null;
   queueInfo: { pos: number; total: number } | null;
+  mode?: 'initial' | 'followup';
   initialText: string;
   initialPhone: string;
   onClose: () => void;
@@ -53,6 +54,7 @@ interface PreviewQueueModalProps {
 export const PreviewQueueModal: React.FC<PreviewQueueModalProps> = ({
   row,
   queueInfo,
+  mode = 'initial',
   initialText,
   initialPhone,
   onClose,
@@ -99,8 +101,8 @@ export const PreviewQueueModal: React.FC<PreviewQueueModalProps> = ({
           <div>
             <h2 className="text-base font-bold text-[var(--accent)]">
               {queueInfo
-                ? `Antrian ${queueInfo.pos + 1} dari ${queueInfo.total} • Ka ${nameOf(row, {})}`
-                : `Pesan untuk Ka ${nameOf(row, {})}`}
+                ? `${mode === 'followup' ? 'Antrian Follow-up' : 'Antrian'} ${queueInfo.pos + 1} dari ${queueInfo.total} • Ka ${nameOf(row, {})}`
+                : `${mode === 'followup' ? 'Follow-up WA untuk' : 'Pesan untuk'} Ka ${nameOf(row, {})}`}
             </h2>
             <p className="mt-0.5 font-mono-num text-xs text-[var(--muted)]">
               {row['Ticket No']} · {row['Client Name']}
@@ -157,7 +159,7 @@ export const PreviewQueueModal: React.FC<PreviewQueueModalProps> = ({
 
           <p className="text-xs text-[var(--muted)]">
             Perubahan teks hanya berlaku untuk pengiriman pesan ini. Untuk mengubah semua pesan,
-            buka menu <strong>Template WA</strong>.
+            buka menu <strong>Template WA &amp; Email</strong>.
           </p>
         </div>
 
@@ -192,10 +194,14 @@ export const PreviewQueueModal: React.FC<PreviewQueueModalProps> = ({
             type="button"
             disabled={!isPhoneValid}
             onClick={() => onSendWA(text, phone)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+              mode === 'followup'
+                ? 'bg-[var(--warning)] text-white hover:opacity-90'
+                : 'bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]'
+            }`}
           >
             <Send className="h-3.5 w-3.5" />
-            Kirim WA
+            {mode === 'followup' ? 'Kirim Follow-up WA' : 'Kirim WA'}
           </button>
         </div>
       </div>

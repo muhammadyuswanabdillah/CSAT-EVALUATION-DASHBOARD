@@ -1,4 +1,7 @@
 import {
+  DEFAULT_EMAIL_BODY,
+  DEFAULT_EMAIL_SUBJECT,
+  DEFAULT_FOLLOWUP_TEMPLATE,
   DEFAULT_TEMPLATE,
   FORM_URL,
   GROUP_LABELS,
@@ -8,9 +11,10 @@ import {
 import type {
   CsatStats,
   DateRange,
+  EmailTemplateSettings,
   FormResponse,
   RespColMap,
-  TemplateGroup,
+  SortKey,
   TemplateRatings,
   TicketRow,
   TicketStatus,
@@ -144,7 +148,7 @@ export function needFu(
   return a !== null && a >= Math.max(1, fuDaysThreshold || 2);
 }
 
-export function groupOf(r: TicketRow, tplR: TemplateRatings): TemplateGroup {
+export function groupOf(r: TicketRow, tplR: TemplateRatings): 'all' | 'low' | 'mid' {
   const n = ratingOf(r);
   if (n !== null && n <= 2 && tplR.low) return 'low';
   if (n === 3 && tplR.mid) return 'mid';
@@ -159,7 +163,8 @@ export function msgValues(
   r: TicketRow,
   names: Record<string, string>,
   truncateCase: boolean,
-  maxCaseLen: number
+  maxCaseLen: number,
+  extra?: { sentAt?: string; ageDays?: number | null }
 ): Record<string, string> {
   return {
     salam: greeting(),
@@ -175,6 +180,8 @@ export function msgValues(
     rating: r['CSAT Rating'],
     jawaban: cleanText(r['CSAT Answer'], false),
     link_form: FORM_URL,
+    kirim_terakhir: extra?.sentAt || 'sebelumnya',
+    umur_hari: extra?.ageDays != null ? String(extra.ageDays) : '0',
   };
 }
 
@@ -183,9 +190,10 @@ export function fillTemplate(
   r: TicketRow,
   names: Record<string, string>,
   truncateCase: boolean,
-  maxCaseLen: number
+  maxCaseLen: number,
+  extra?: { sentAt?: string; ageDays?: number | null }
 ): string {
-  const v = msgValues(r, names, truncateCase, maxCaseLen);
+  const v = msgValues(r, names, truncateCase, maxCaseLen, extra);
   return tpl.replace(/\{(\w+)\}/g, (m, k) =>
     Object.prototype.hasOwnProperty.call(v, k) ? String(v[k] == null ? '' : v[k]) : m
   );
@@ -197,11 +205,169 @@ export function buildMessage(
   tplR: TemplateRatings,
   names: Record<string, string>,
   truncateCase: boolean,
-  maxCaseLen: number
+  maxCaseLen: number,
+  extra?: { sentAt?: string; ageDays?: number | null }
 ): string {
   const g = groupOf(r, tplR);
   const tpl = g === 'all' ? template : tplR[g];
-  return fillTemplate(tpl, r, names, truncateCase, maxCaseLen);
+  return fillTemplate(tpl, r, names, truncateCase, maxCaseLen, extra);
+}
+
+export function buildFollowupMessage(
+  r: TicketRow,
+  tplFollowup: string,
+  names: Record<string, string>,
+  truncateCase: boolean,
+  maxCaseLen: number,
+  sent: Record<string, string>,
+  statuses: Record<string, TicketStatus>
+): string {
+  const k = r['Ticket No'];
+  const tpl = tplFollowup.trim() ? tplFollowup : DEFAULT_FOLLOWUP_TEMPLATE;
+  return fillTemplate(tpl, r, names, truncateCase, maxCaseLen, {
+    sentAt: sent[k] || 'sebelumnya',
+    ageDays: ageDays(r, statuses, sent),
+  });
+}
+
+export function buildEmailParts(
+  r: TicketRow,
+  emailTpl: EmailTemplateSettings,
+  names: Record<string, string>,
+  truncateCase: boolean,
+  maxCaseLen: number,
+  sent: Record<string, string>,
+  statuses: Record<string, TicketStatus>
+): { subject: string; body: string } {
+  const k = r['Ticket No'];
+  const extra = {
+    sentAt: sent[k] || 'sebelumnya',
+    ageDays: ageDays(r, statuses, sent),
+  };
+  const subjTpl = emailTpl.subject.trim() ? emailTpl.subject : DEFAULT_EMAIL_SUBJECT;
+  const bodyTpl = emailTpl.body.trim() ? emailTpl.body : DEFAULT_EMAIL_BODY;
+  return {
+    subject: fillTemplate(subjTpl, r, names, truncateCase, maxCaseLen, extra),
+    body: fillTemplate(bodyTpl, r, names, truncateCase, maxCaseLen, extra),
+  };
+}
+
+export function filterAndSortTickets(params: {
+  rows: TicketRow[];
+  search: string;
+  selectedRatings: string[];
+  selectedStatuses: string[];
+  sortKey: SortKey;
+  sortDir: 1 | -1;
+  names: Record<string, string>;
+  phones: Record<string, string>;
+  notes: Record<string, string>;
+  statuses: Record<string, TicketStatus>;
+  sent: Record<string, string>;
+  fuDaysThreshold: number;
+}): Array<{ r: TicketRow; i: number }> {
+  const {
+    rows,
+    search,
+    selectedRatings,
+    selectedStatuses,
+    sortKey,
+    sortDir,
+    names,
+    phones,
+    notes,
+    statuses,
+    sent,
+    fuDaysThreshold,
+  } = params;
+  const q = search.trim().toLowerCase();
+
+  const list = rows
+    .map((r, i) => ({ r, i }))
+    .filter(({ r }) => {
+      if (q) {
+        const hay = [
+          r['Request For Name'],
+          nameOf(r, names),
+          r['Ticket No'],
+          r['Client Code'],
+          r['Client Name'],
+          r['Resolver'],
+          r['Client Employee Phone Number'],
+          phoneOf(r, phones),
+          notes[r['Ticket No']] || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      const n = ratingOf(r);
+      if (selectedRatings.length > 0 && !(n !== null && selectedRatings.includes(String(n)))) {
+        return false;
+      }
+      if (selectedStatuses.length > 0) {
+        const st = statusOf(r, statuses, sent);
+        const ok = selectedStatuses.some((v) => {
+          if (v === '__fu') return needFu(r, statuses, sent, fuDaysThreshold);
+          if (v === '__ph') return !validPhone(phoneOf(r, phones));
+          return st === v;
+        });
+        if (!ok) return false;
+      }
+      return true;
+    });
+
+  if (!sortKey) return list;
+
+  const val = (r: TicketRow): string | number | null => {
+    if (sortKey === 'ticket') {
+      const m = String(r['Date'] || '').match(
+        /(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/
+      );
+      if (!m) return 0;
+      const mo = MONTHS[m[2].toLowerCase()];
+      return mo == null ? 0 : new Date(+m[3], mo, +m[1], +(m[4] || 0), +(m[5] || 0)).valueOf();
+    }
+    if (sortKey === 'dt') return String(r['Client Code'] || '');
+    if (sortKey === 'req') return nameOf(r, names);
+    if (sortKey === 'agent') return String(r['Resolver'] || '');
+    if (sortKey === 'rating') return ratingOf(r);
+    return STATUSES.indexOf(statusOf(r, statuses, sent));
+  };
+
+  return list.slice().sort((x, y) => {
+    const a = val(x.r);
+    const b = val(y.r);
+    if (a === null && b !== null) return 1;
+    if (b === null && a !== null) return -1;
+    const c =
+      typeof a === 'string' && typeof b === 'string'
+        ? a.localeCompare(b, 'id', { numeric: true })
+        : ((a as number) || 0) - ((b as number) || 0);
+    return c * sortDir || x.i - y.i;
+  });
+}
+
+export function describeActiveTicketFilters(
+  search: string,
+  selectedRatings: string[],
+  selectedStatuses: string[]
+): string[] {
+  const labels: string[] = [];
+  const q = search.trim();
+  if (q) labels.push(`Cari: "${q}"`);
+  if (selectedRatings.length > 0) {
+    const sorted = selectedRatings.slice().sort();
+    labels.push(sorted.join(',') === '1,2' ? 'Rating ≤ 2' : `Rating ${sorted.join(', ')}`);
+  }
+  if (selectedStatuses.length > 0) {
+    const map: Record<string, string> = {
+      __fu: 'Perlu follow-up',
+      __ph: 'Nomor bermasalah',
+    };
+    labels.push(`Status: ${selectedStatuses.map((s) => map[s] || s).join(', ')}`);
+  }
+  return labels;
 }
 
 const MONTHS: Record<string, number> = {
@@ -473,7 +639,7 @@ export function gvizJsonp(ref: { id: string; gid: string }): Promise<string[][]>
   });
 }
 
-export function shrinkImage(file: File): Promise<string> {
+export function shrinkImage(file: Blob): Promise<string> {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file);
     const m = new Image();
@@ -606,11 +772,15 @@ export function getBackupKeys(): string[] {
     STORAGE_KEYS.DATA,
     STORAGE_KEYS.TPL,
     STORAGE_KEYS.TPL_R,
+    STORAGE_KEYS.TPL_FU,
+    STORAGE_KEYS.TPL_EMAIL_SUBJ,
+    STORAGE_KEYS.TPL_EMAIL_BODY,
     STORAGE_KEYS.VIA,
     STORAGE_KEYS.PHONE,
     STORAGE_KEYS.NAME,
     STORAGE_KEYS.THEME,
     STORAGE_KEYS.BANNER,
+    STORAGE_KEYS.GITHUB_BANNERS,
     STORAGE_KEYS.RESP_URL,
     STORAGE_KEYS.TARGET,
   ];
@@ -641,10 +811,56 @@ export function makeBackup(): {
 
 export function applyBackup(text: string): void {
   const b = JSON.parse(text);
-  if (!b || b.app !== 'csat-l1dms' || !b.items || typeof b.items !== 'object') {
+  if (!b || b.app !== 'csat-l1dms') {
     throw new Error('bukan file cadangan dashboard ini');
   }
-  const plain = [STORAGE_KEYS.TPL, STORAGE_KEYS.RESP_URL, STORAGE_KEYS.TARGET] as string[];
+
+  // Support Google Drive dataset JSON format (version 2)
+  if (Array.isArray(b.rows)) {
+    const items: Record<string, string> = {};
+    items[STORAGE_KEYS.DATA] = JSON.stringify({
+      name: typeof b.sourceName === 'string' && b.sourceName ? b.sourceName : 'Drive Restore.json',
+      rows: b.rows,
+    });
+    if (b.workspace && typeof b.workspace === 'object') {
+      const w = b.workspace as Record<string, unknown>;
+      if (w.statuses) items[STORAGE_KEYS.STATUS] = JSON.stringify(w.statuses);
+      if (w.notes) items[STORAGE_KEYS.NOTE] = JSON.stringify(w.notes);
+      if (w.sent) items[STORAGE_KEYS.SENT] = JSON.stringify(w.sent);
+      if (w.via) items[STORAGE_KEYS.VIA] = JSON.stringify(w.via);
+      if (w.phones) items[STORAGE_KEYS.PHONE] = JSON.stringify(w.phones);
+      if (w.names) items[STORAGE_KEYS.NAME] = JSON.stringify(w.names);
+      if (typeof w.template === 'string') items[STORAGE_KEYS.TPL] = w.template;
+      if (w.tplR) items[STORAGE_KEYS.TPL_R] = JSON.stringify(w.tplR);
+      if (typeof w.tplFollowup === 'string') items[STORAGE_KEYS.TPL_FU] = w.tplFollowup;
+      if (w.tplEmail && typeof w.tplEmail === 'object') {
+        const em = w.tplEmail as { subject?: unknown; body?: unknown };
+        if (typeof em.subject === 'string') items[STORAGE_KEYS.TPL_EMAIL_SUBJ] = em.subject;
+        if (typeof em.body === 'string') items[STORAGE_KEYS.TPL_EMAIL_BODY] = em.body;
+      }
+      if (w.theme) items[STORAGE_KEYS.THEME] = JSON.stringify(w.theme);
+      if (typeof w.respUrl === 'string') items[STORAGE_KEYS.RESP_URL] = w.respUrl;
+      if (typeof w.target === 'number') items[STORAGE_KEYS.TARGET] = String(w.target);
+    }
+    try {
+      Object.entries(items).forEach(([k, v]) => localStorage.setItem(k, v));
+    } catch {
+      throw new Error('penyimpanan browser penuh atau diblokir');
+    }
+    return;
+  }
+
+  if (!b.items || typeof b.items !== 'object') {
+    throw new Error('bukan file cadangan dashboard ini');
+  }
+  const plain = [
+    STORAGE_KEYS.TPL,
+    STORAGE_KEYS.TPL_FU,
+    STORAGE_KEYS.TPL_EMAIL_SUBJ,
+    STORAGE_KEYS.TPL_EMAIL_BODY,
+    STORAGE_KEYS.RESP_URL,
+    STORAGE_KEYS.TARGET,
+  ] as string[];
   const keys = getBackupKeys();
   keys.forEach((k) => {
     const v = b.items[k];

@@ -1,0 +1,99 @@
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  getAuth,
+  signInWithPopup,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  type User,
+} from 'firebase/auth';
+import firebaseConfig from '../../firebase-applet-config.json';
+
+export const SCOPES = ['https://www.googleapis.com/auth/drive.file'];
+
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const auth = getAuth(app);
+
+const provider = new GoogleAuthProvider();
+SCOPES.forEach((scope) => provider.addScope(scope));
+provider.setCustomParameters({
+  prompt: 'select_account consent',
+  include_granted_scopes: 'true',
+});
+
+let isSigningIn = false;
+let cachedAccessToken: string | null = null;
+
+export function initAuth(
+  onAuthSuccess?: (user: User, token: string) => void,
+  onAuthFailure?: (user: User | null) => void
+) {
+  return onAuthStateChanged(auth, (user) => {
+    if (user) {
+      if (cachedAccessToken) {
+        onAuthSuccess?.(user, cachedAccessToken);
+      } else if (!isSigningIn) {
+        cachedAccessToken = null;
+        onAuthFailure?.(user);
+      }
+    } else {
+      cachedAccessToken = null;
+      onAuthFailure?.(null);
+    }
+  });
+}
+
+async function verifyDriveScope(accessToken: string): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+    );
+    if (!res.ok) return true; // fallback to Drive API check if tokeninfo fails
+    const info = (await res.json()) as { scope?: string };
+    if (!info.scope) return true;
+    const granted = info.scope.split(/\s+/);
+    return (
+      granted.includes('https://www.googleapis.com/auth/drive.file') ||
+      granted.includes('https://www.googleapis.com/auth/drive')
+    );
+  } catch {
+    return true;
+  }
+}
+
+export async function googleSignIn(): Promise<{ user: User; accessToken: string } | null> {
+  try {
+    isSigningIn = true;
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('Gagal mendapatkan akses Google Drive dari proses login.');
+    }
+
+    const hasDriveScope = await verifyDriveScope(credential.accessToken);
+    if (!hasDriveScope) {
+      cachedAccessToken = null;
+      await auth.signOut().catch(() => {});
+      throw new Error(
+        'Izin akses Google Drive belum dicentang pada layar login Google. Silakan masuk kembali dan centang izin Google Drive.'
+      );
+    }
+
+    cachedAccessToken = credential.accessToken;
+    return { user: result.user, accessToken: cachedAccessToken };
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export function getAccessToken(): string | null {
+  return cachedAccessToken;
+}
+
+export function clearCachedToken(): void {
+  cachedAccessToken = null;
+}
+
+export async function logout(): Promise<void> {
+  cachedAccessToken = null;
+  await auth.signOut();
+}

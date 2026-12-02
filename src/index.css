@@ -113,6 +113,12 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+
+  :root[data-layout="compact"] table th,
+  :root[data-layout="compact"] table td {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

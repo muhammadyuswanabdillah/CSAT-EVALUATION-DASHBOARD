@@ -1,4 +1,4 @@
-import type { AccentKey, TicketRow, TicketStatus } from '../types/csat';
+import type { AccentKey, LayoutMode, TicketRow, TicketStatus } from '../types/csat';
 
 export const DEFAULT_DATA: TicketRow[] = [
   {
@@ -183,6 +183,9 @@ export const STORAGE_KEYS = {
   DATA: 'csat_wa_data_v1',
   TPL: 'csat_wa_template_v1',
   TPL_R: 'csat_wa_template_rating_v1',
+  TPL_FU: 'csat_wa_template_followup_v1',
+  TPL_EMAIL_SUBJ: 'csat_wa_template_email_subject_v1',
+  TPL_EMAIL_BODY: 'csat_wa_template_email_body_v1',
   VIA: 'csat_wa_via_v1',
   PHONE: 'csat_wa_phone_v1',
   NAME: 'csat_wa_name_v1',
@@ -190,6 +193,7 @@ export const STORAGE_KEYS = {
   RESP_URL: 'csat_wa_resp_url_v1',
   TARGET: 'csat_wa_target_v1',
   BANNER: 'csat_wa_banner_v1',
+  GITHUB_BANNERS: 'csat_wa_github_banners_v1',
   FU_DAYS: 'csat_fu_days',
   PAGE_SIZE: 'csat_page_size',
 } as const;
@@ -197,11 +201,15 @@ export const STORAGE_KEYS = {
 export const STORE_LABELS: Record<string, string> = {
   csat_wa_data_v1: 'Data tiket (upload)',
   csat_wa_banner_v1: 'Banner tambahan',
+  csat_wa_github_banners_v1: 'Banner GitHub slideshow',
   csat_wa_status_v1: 'Status tiket',
   csat_wa_note_v1: 'Catatan',
   csat_wa_sent_v1: 'Waktu kirim',
   csat_wa_template_v1: 'Template WA',
   csat_wa_template_rating_v1: 'Template per rating',
+  csat_wa_template_followup_v1: 'Template pengingat follow-up',
+  csat_wa_template_email_subject_v1: 'Subjek template email',
+  csat_wa_template_email_body_v1: 'Isi template email',
   csat_wa_phone_v1: 'Nomor diubah',
   csat_wa_name_v1: 'Nama diubah',
   csat_wa_theme_v1: 'Tema',
@@ -215,6 +223,8 @@ export const GROUP_LABELS = {
   all: 'Umum',
   low: 'Rating 1–2',
   mid: 'Rating 3',
+  followup: 'Pengingat Follow-up',
+  email: 'Email Follow-up',
 } as const;
 
 export const TEMPLATE_VARS = [
@@ -231,6 +241,8 @@ export const TEMPLATE_VARS = [
   'rating',
   'jawaban',
   'link_form',
+  'kirim_terakhir',
+  'umur_hari',
 ] as const;
 
 export const DEFAULT_TEMPLATE = `Selamat {salam}, Ka {nama}.
@@ -270,10 +282,62 @@ WA Business : +62 8111 997 2833 (Chat Only)
 Email : dms-servicedesk.indonesia@Unilever.com
 Working Days : Senin - Sabtu | 08:00 - 20:00 WIB`;
 
+export const DEFAULT_FOLLOWUP_TEMPLATE = `Selamat {salam}, Ka {nama}.
+
+Mohon izin mengingatkan kembali terkait konfirmasi evaluasi pelayanan L1 DMS untuk ticket {tiket} ({dt_code}-{dt_name}) yang sebelumnya kami kirimkan pada {kirim_terakhir}.
+
+Apabila Ka {nama} berkenan dan memiliki waktu luang, mohon bantuannya untuk melengkapi form evaluasi singkat melalui tautan berikut:
+
+{link_form}
+
+Feedback dari Ka {nama} sangat membantu kami meningkatkan kualitas penanganan dan layanan tim L1 DMS ke depannya.
+
+Terima kasih atas perhatian dan kerja samanya, Ka {nama}.
+
+Best Regards,
+Muhammad Yuswan Abdillah
+L1 DMS Support`;
+
+export const DEFAULT_EMAIL_SUBJECT = `Follow-up Evaluasi CSAT Ticket {tiket} ({dt_code} - {dt_name})`;
+
+export const DEFAULT_EMAIL_BODY = `Selamat {salam}, Bapak/Ibu {nama}.
+
+Perkenalkan, saya Yuswan dari tim L1 DMS Support Unilever.
+
+Kami bermaksud melakukan konfirmasi dan evaluasi terkait pelayanan penanganan ticket berikut:
+
+- Nomor Ticket : {tiket}
+- Tanggal Ticket : {tanggal}
+- DT Code / Name : {dt_code} - {dt_name}
+- Agent L1 : {agent}
+- Case : {case}
+- CSAT Rating : {rating} ({jawaban})
+
+Mohon kesediaan Bapak/Ibu {nama} untuk meluangkan waktu sejenak mengisi form evaluasi singkat melalui tautan berikut:
+
+{link_form}
+
+Masukan Bapak/Ibu sangat berarti bagi kami sebagai bahan evaluasi dan peningkatan kualitas layanan L1 DMS Support.
+
+Terima kasih atas perhatian dan kerja samanya.
+
+Best Regards,
+Muhammad Yuswan Abdillah
+L1 DMS Support
+WA Business : +62 8111 997 2833 (Chat Only)
+Email : dms-servicedesk.indonesia@Unilever.com
+Working Days : Senin - Sabtu | 08:00 - 20:00 WIB`;
+
 export const ACCENT_OPTIONS: { key: AccentKey; label: string; color: string }[] = [
   { key: 'wa', label: 'Hijau WA', color: '#0f766e' },
   { key: 'biru', label: 'Biru Korporat', color: '#1d6fd6' },
   { key: 'ungu', label: 'Ungu', color: '#7c3aed' },
   { key: 'oranye', label: 'Oranye', color: '#d9680f' },
   { key: 'merah', label: 'Merah Crimson', color: '#c9304f' },
+];
+
+export const LAYOUT_OPTIONS: { key: LayoutMode; label: string; desc: string }[] = [
+  { key: 'sidebar', label: 'Klasik', desc: 'Sidebar kiri penuh seperti tampilan awal' },
+  { key: 'topnav', label: 'Top Nav', desc: 'Menu atas horizontal & tabel lebih lebar' },
+  { key: 'compact', label: 'Fokus', desc: 'Rail ikon ramping & baris lebih ringkas' },
 ];

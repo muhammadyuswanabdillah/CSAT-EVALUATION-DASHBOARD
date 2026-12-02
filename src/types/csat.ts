@@ -43,10 +43,12 @@ export interface FormResponse {
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type AccentKey = 'wa' | 'biru' | 'ungu' | 'oranye' | 'merah';
+export type LayoutMode = 'sidebar' | 'topnav' | 'compact';
 
 export interface ThemeSettings {
   mode: ThemeMode;
   accent: AccentKey;
+  layout?: LayoutMode;
 }
 
 export type TabKey = 'tickets' | 'chart' | 'resp' | 'tpl' | 'phone' | 'guide';
@@ -55,11 +57,16 @@ export type SortKey = '' | 'ticket' | 'dt' | 'req' | 'agent' | 'rating' | 'statu
 
 export type PeriodPreset = 'all' | '7' | '30' | 'month' | 'custom';
 
-export type TemplateGroup = 'all' | 'low' | 'mid';
+export type TemplateGroup = 'all' | 'low' | 'mid' | 'followup' | 'email';
 
 export interface TemplateRatings {
   low: string;
   mid: string;
+}
+
+export interface EmailTemplateSettings {
+  subject: string;
+  body: string;
 }
 
 export interface DateRange {

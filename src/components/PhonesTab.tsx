@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, RotateCcw, Check, Info } from 'lucide-react';
+import { Search, RotateCcw, Check, Info, Filter, X } from 'lucide-react';
 import type { TicketRow } from '../types/csat';
 import { nameOf, niceName, normPhone, phoneOf, validPhone } from '../utils/csatHelpers';
 
 interface PhonesTabProps {
   rows: TicketRow[];
+  totalRowCount: number;
+  activeFilterLabels: string[];
   phones: Record<string, string>;
   names: Record<string, string>;
+  onClearTicketFilters: () => void;
   onSaveRow: (row: TicketRow, newName: string, newPhone: string) => boolean;
   onResetRow: (row: TicketRow) => void;
   onResetAll: () => void;
@@ -133,8 +136,11 @@ const PhoneRowItem: React.FC<PhoneRowDraftProps> = ({
 
 export const PhonesTab: React.FC<PhonesTabProps> = ({
   rows,
+  totalRowCount,
+  activeFilterLabels,
   phones,
   names,
+  onClearTicketFilters,
   onSaveRow,
   onResetRow,
   onResetAll,
@@ -187,6 +193,26 @@ export const PhonesTab: React.FC<PhonesTabProps> = ({
         </button>
       </div>
 
+      {activeFilterLabels.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-[var(--text)]">
+            <Filter className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+            <span className="font-semibold text-[var(--accent)]">
+              Mengikuti filter Tiket &amp; Kirim WA ({rows.length} dari {totalRowCount} tiket):
+            </span>
+            <span className="text-[var(--text)]">{activeFilterLabels.join(' · ')}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onClearTicketFilters}
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+          >
+            <X className="h-3 w-3" />
+            Tampilkan semua tiket
+          </button>
+        </div>
+      )}
+
       <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] border-collapse text-left text-sm">
@@ -220,7 +246,9 @@ export const PhonesTab: React.FC<PhonesTabProps> = ({
         </div>
         {filtered.length === 0 && (
           <div className="px-6 py-12 text-center text-sm text-[var(--muted)]">
-            Tidak ada data penerima yang cocok dengan pencarian.
+            {activeFilterLabels.length > 0 && rows.length === 0
+              ? 'Tidak ada tiket yang cocok dengan filter aktif dari menu Tiket & Kirim WA.'
+              : 'Tidak ada data penerima yang cocok dengan pencarian.'}
           </div>
         )}
       </div>

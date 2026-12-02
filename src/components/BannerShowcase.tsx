@@ -8,34 +8,81 @@ import {
   ChevronUp,
   ChevronDown,
   ImagePlus,
+  FolderGit2,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 import { DEFAULT_BANNER_SRC } from '../data/defaults';
+import type { GitHubBannerConfig } from '../utils/githubBanners';
 
 interface BannerShowcaseProps {
   banners: string[];
+  githubConfig: GitHubBannerConfig;
+  isSyncingGitHub: boolean;
+  compact?: boolean;
   onAddBannerClick: () => void;
-  onDeleteBanner: (customIndex: number) => void;
+  onOpenGitHubModal: () => void;
+  onRefreshGitHub: () => void;
+  onDeleteLocalBanner: (customIndex: number) => void;
+  onDeleteGitHubBanner: (githubIndex: number) => void;
+}
+
+interface SlideItem {
+  src: string;
+  alt: string;
+  kind: 'default' | 'github' | 'local';
+  indexInKind: number;
 }
 
 export const BannerShowcase: React.FC<BannerShowcaseProps> = ({
   banners,
+  githubConfig,
+  isSyncingGitHub,
+  compact = false,
   onAddBannerClick,
-  onDeleteBanner,
+  onOpenGitHubModal,
+  onRefreshGitHub,
+  onDeleteLocalBanner,
+  onDeleteGitHubBanner,
 }) => {
   const [slide, setSlide] = useState(0);
   const [hover, setHover] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
   const [playing, setPlaying] = useState(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return true;
     return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   });
 
-  const allSlides = [DEFAULT_BANNER_SRC, ...banners];
+  const hasCustomOrGitHub = githubConfig.urls.length > 0 || banners.length > 0;
+  const allSlides: SlideItem[] = [
+    ...(githubConfig.includeDefault || !hasCustomOrGitHub
+      ? [{ src: DEFAULT_BANNER_SRC, alt: 'Banner utama CSAT L1 DMS', kind: 'default' as const, indexInKind: 0 }]
+      : []),
+    ...githubConfig.urls.map((src, idx) => ({
+      src,
+      alt: `Banner GitHub ${idx + 1}`,
+      kind: 'github' as const,
+      indexInKind: idx,
+    })),
+    ...banners.map((src, idx) => ({
+      src,
+      alt: `Banner lokal ${idx + 1}`,
+      kind: 'local' as const,
+      indexInKind: idx,
+    })),
+  ];
+
   const safeSlide = Math.min(slide, allSlides.length - 1);
+  const activeSlide = allSlides[safeSlide];
 
   useEffect(() => {
     if (slide >= allSlides.length) setSlide(Math.max(0, allSlides.length - 1));
   }, [allSlides.length, slide]);
+
+  useEffect(() => {
+    setFailedUrls({});
+  }, [githubConfig.urls]);
 
   useEffect(() => {
     if (!playing || hover || allSlides.length <= 1 || collapsed) return;
@@ -47,26 +94,55 @@ export const BannerShowcase: React.FC<BannerShowcaseProps> = ({
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
-      <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2 text-xs">
         <div className="flex items-center gap-2 font-medium text-[var(--muted)]">
           <span>Banner Operasional</span>
           <span className="font-mono-num text-[11px]">
             ({safeSlide + 1} / {allSlides.length})
           </span>
+          {activeSlide?.kind === 'github' && (
+            <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)]">
+              GitHub
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {githubConfig.folderUrl && (
+            <button
+              type="button"
+              onClick={onRefreshGitHub}
+              disabled={isSyncingGitHub}
+              title="Segarkan gambar banner terbaru dari GitHub"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11px] font-medium text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3 w-3 ${isSyncingGitHub ? 'animate-spin' : ''}`} />
+              Segarkan
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenGitHubModal}
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          >
+            <FolderGit2 className="h-3 w-3" />
+            Dari GitHub{githubConfig.urls.length > 0 ? ` (${githubConfig.urls.length})` : ''}
+          </button>
           <button
             type="button"
             onClick={onAddBannerClick}
             className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
           >
             <ImagePlus className="h-3 w-3" />
-            Tambah banner
+            Upload Lokal
           </button>
-          {safeSlide > 0 && (
+          {activeSlide && activeSlide.kind !== 'default' && (
             <button
               type="button"
-              onClick={() => onDeleteBanner(safeSlide - 1)}
+              onClick={() =>
+                activeSlide.kind === 'github'
+                  ? onDeleteGitHubBanner(activeSlide.indexInKind)
+                  : onDeleteLocalBanner(activeSlide.indexInKind)
+              }
               className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--danger)] hover:border-[var(--danger)]"
             >
               <Trash2 className="h-3 w-3" />
@@ -102,19 +178,59 @@ export const BannerShowcase: React.FC<BannerShowcaseProps> = ({
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
         >
-          <div className="relative aspect-[8/3] w-full bg-[var(--surface)]">
-            {allSlides.map((src, idx) => (
-              <img
-                key={`${idx}-${src.slice(0, 32)}`}
-                src={src}
-                alt={idx === 0 ? 'Banner utama CSAT L1 DMS' : `Banner tambahan ${idx}`}
-                referrerPolicy="no-referrer"
-                aria-hidden={idx !== safeSlide}
-                className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
-                  idx === safeSlide ? 'opacity-100' : 'pointer-events-none opacity-0'
-                }`}
-              />
-            ))}
+          <div
+            className={`relative w-full bg-[var(--surface)] ${
+              compact ? 'aspect-[14/3] max-h-[175px]' : 'aspect-[8/3]'
+            }`}
+          >
+            {allSlides.map((item, idx) => {
+              const isActive = idx === safeSlide;
+              const isFailed = Boolean(failedUrls[item.src]);
+              return (
+                <React.Fragment key={`${item.kind}-${idx}-${item.src.slice(0, 40)}`}>
+                  <img
+                    src={item.src}
+                    alt={item.alt}
+                    referrerPolicy="no-referrer"
+                    aria-hidden={!isActive || isFailed}
+                    onLoad={() => {
+                      if (failedUrls[item.src]) {
+                        setFailedUrls((prev) => ({ ...prev, [item.src]: false }));
+                      }
+                    }}
+                    onError={() => {
+                      setFailedUrls((prev) => ({ ...prev, [item.src]: true }));
+                    }}
+                    className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
+                      isActive && !isFailed ? 'opacity-100' : 'pointer-events-none opacity-0'
+                    }`}
+                  />
+                  {isActive && isFailed && item.kind === 'github' && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[var(--surface-subtle)] px-6 text-center">
+                      <AlertCircle className="h-6 w-6 text-[var(--warning)]" />
+                      <div className="max-w-lg space-y-1">
+                        <p className="text-xs font-bold text-[var(--text)]">
+                          Gambar GitHub belum dapat dimuat (repositori bersifat Private)
+                        </p>
+                        <p className="text-[11px] text-[var(--muted)]">
+                          Ubah visibilitas repositori GitHub menjadi <strong>Public</strong> agar
+                          gambar tampil otomatis, atau klik tombol di bawah untuk mengimpornya
+                          menggunakan Token GitHub.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onOpenGitHubModal}
+                        className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
+                      >
+                        <FolderGit2 className="h-3.5 w-3.5" />
+                        Buka Pengaturan GitHub
+                      </button>
+                    </div>
+                  )}
+                </React.Fragment>
+              );
+            })}
           </div>
 
           {allSlides.length > 1 && (
